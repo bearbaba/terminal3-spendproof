@@ -27,18 +27,21 @@ from your balance. The agent needs its **own** key (`AGENT_API_KEY`) and its
 own balance — agent calls are billed to the agent, which is exactly the
 credit consumption the grant's traction metric reads. Record `AGENT_DID`.
 
-## 4. Build the TEE contract (needs Rust — not on this machine)
+## 4. Build the TEE contract — DONE 2026-12-16
+Rust installed workspace-locally (`~/workspace/tools/cargo`, cargo 1.100.1,
+`wasm32-wasip2` target); `wit/deps` vendored from agent-vault-starter
+(host:interfaces@2.4.0, host:tenant@2.0.0) and committed. Host-ABI drift
+found and fixed (kv keys are `&[u8]`, `LedgerState` needs `Deserialize`,
+cluster timestamp is `u64`).
 ```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-rustup target add wasm32-wasip2
-# vendor the host WIT packages from the official starter (testnet-v1.0.12):
-git clone https://github.com/Terminal-3/agent-vault-starter.git /tmp/agent-vault-starter
-cp -r /tmp/agent-vault-starter/wit/deps t3-contract/wit/deps
-cd t3-contract && cargo test && cargo build --release --target wasm32-wasip2
+export RUSTUP_HOME=~/workspace/tools/rustup CARGO_HOME=~/workspace/tools/cargo
+export PATH=~/workspace/tools/cargo/bin:$PATH
+cd t3-contract && cargo test            # 10/10
+cargo build --release --target wasm32-wasip2
+# spendproof_t3.wasm 212,026 bytes
+# sha256 162285ef3234e9bb94e255c70a025cd7b56bbf54cb148150310c1696198206c9
 ```
-Expected artifact: `t3-contract/target/wasm32-wasip2/release/spendproof_t3.wasm`.
-If `logic.rs`/`lib.rs` hit host-ABI drift, fix against the starter's
-`src/lib.rs` — the policy logic itself is already test-covered in JS.
+Remaining: steps 1–3 (claim key, org, agent), then 5–7.
 
 ## 5. Register contract + private map (scripted)
 ```bash

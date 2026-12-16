@@ -4,9 +4,10 @@
 //! walkthrough/write-contract): functions export through the `contracts`
 //! WIT interface, data is keyed by calling_user_did() — never by a DID from
 //! the input — and responses carry decisions/reason codes only, never policy
-//! values. STATUS: source-complete, not yet compiled/registered — this
-//! workspace has no Rust toolchain; see docs/SETUP-T3.md for build steps
-//! (rustup + wasm32-wasip2 + vendored wit/deps from agent-vault-starter).
+//! values. STATUS: compiles to a wasm32-wasip2 component against vendored
+//! wit/deps (host:interfaces@2.4.0, host:tenant@2.0.0 from
+//! agent-vault-starter); registration pending a claimed T3 key — see
+//! docs/SETUP-T3.md.
 
 pub mod logic;
 
@@ -60,23 +61,23 @@ mod component {
                 return Err("invalid policy values".into());
             }
             let bytes = serde_json::to_vec(&policy).map_err(|e| e.to_string())?;
-            kv_store::put(&map_name(), &format!("policy:{key}"), &bytes)?;
+            kv_store::put(&map_name(), format!("policy:{key}").as_bytes(), &bytes)?;
             logging::info("store-policy: sealed")?; // never log a value
             reply(json!({ "stored": true, "custom": { "spendproof_op": "store-policy" } }))
         }
 
         fn review(req: GenericInput) -> Result<Vec<u8>, String> {
             let key = subject_key()?;
-            let policy_bytes = kv_store::get(&map_name(), &format!("policy:{key}"))?
+            let policy_bytes = kv_store::get(&map_name(), format!("policy:{key}").as_bytes())?
                 .ok_or("no sealed policy for caller")?;
             let policy: Policy =
                 serde_json::from_slice(&policy_bytes).map_err(|_| "corrupt policy".to_string())?;
             let intent: Intent =
                 serde_json::from_value(input(&req)?).map_err(|_| "invalid intent".to_string())?;
-            let state: LedgerState = kv_store::get(&map_name(), &format!("ledger:{key}"))?
+            let state: LedgerState = kv_store::get(&map_name(), format!("ledger:{key}").as_bytes())?
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default();
-            let now_ms = tenant_context::cluster_timestamp_secs() * 1000;
+            let now_ms = (tenant_context::cluster_timestamp_secs() as i64) * 1000;
             let result = review(&policy, &intent, &state, now_ms);
 
             // Persist ledger: nonce always consumed; budget only on ALLOW.
@@ -88,7 +89,7 @@ mod component {
                 next.spent_cents += intent.amount_cents;
             }
             let bytes = serde_json::to_vec(&next).map_err(|e| e.to_string())?;
-            kv_store::put(&map_name(), &format!("ledger:{key}"), &bytes)?;
+            kv_store::put(&map_name(), format!("ledger:{key}").as_bytes(), &bytes)?;
 
             reply(json!({
                 "decision": result.decision,
@@ -104,7 +105,7 @@ mod component {
                 return Err("forget is owner-only".into());
             }
             let key = subject_key()?;
-            let deleted = kv_store::delete(&map_name(), &format!("policy:{key}"))?;
+            let deleted = kv_store::delete(&map_name(), format!("policy:{key}").as_bytes())?;
             reply(json!({ "deleted": deleted, "custom": { "spendproof_op": "forget" } }))
         }
     }

@@ -32,7 +32,7 @@ pub struct Intent {
     pub nonce: String,
 }
 
-#[derive(Serialize, Clone, Default)]
+#[derive(Serialize, Deserialize, Clone, Default)]
 pub struct LedgerState {
     pub spent_cents: i64,
     pub seen_nonces: Vec<String>,
@@ -117,4 +117,110 @@ pub fn review(policy: &Policy, intent: &Intent, state: &LedgerState, now_ms: i64
     }
     .to_string();
     Review { decision, reasons, distinct_evidence, payment_executed: false }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn policy() -> Policy {
+        Policy {
+            budget_cents: 50_000,
+            per_tx_cap_cents: Some(20_000),
+            approval_threshold_cents: Some(10_000),
+            min_distinct_evidence: 2,
+            allowlist: vec!["api.vendor.example".into()],
+            expires_at_ms: None,
+        }
+    }
+    fn intent(amount: i64) -> Intent {
+        Intent {
+            recipient: "api.vendor.example".into(),
+            amount_cents: amount,
+            evidence: vec![
+                Evidence { id: "ev-1".into(), hash: "h1".into() },
+                Evidence { id: "ev-2".into(), hash: "h2".into() },
+            ],
+            owner_approved: false,
+            nonce: "n-1".into(),
+        }
+    }
+    fn fresh() -> LedgerState { LedgerState::default() }
+
+    #[test]
+    fn clean_spend_allows_and_never_pays() {
+        let r = review(&policy(), &intent(4_200), &fresh(), 0);
+        assert_eq!(r.decision, "ALLOW");
+        assert!(!r.payment_executed);
+        assert_eq!(r.distinct_evidence, 2);
+    }
+    #[test]
+    fn stranger_recipient_blocks() {
+        let mut i = intent(4_200);
+        i.recipient = "totally-legit.example".into();
+        let r = review(&policy(), &i, &fresh(), 0);
+        assert_eq!(r.decision, "BLOCK");
+        assert!(r.reasons.contains(&"RECIPIENT_NOT_ALLOWLISTED".to_string()));
+    }
+    #[test]
+    fn swapped_invoice_blocks() {
+        let mut i = intent(4_200);
+        i.evidence.push(Evidence { id: "ev-1".into(), hash: "SWAPPED".into() });
+        let r = review(&policy(), &i, &fresh(), 0);
+        assert_eq!(r.decision, "BLOCK");
+        assert!(r.reasons.contains(&"CONFLICTING_EVIDENCE_ID".to_string()));
+    }
+    #[test]
+    fn duplicate_evidence_does_not_count_twice() {
+        let mut i = intent(4_200);
+        i.evidence = vec![
+            Evidence { id: "ev-1".into(), hash: "h1".into() },
+            Evidence { id: "ev-1".into(), hash: "h1".into() },
+        ];
+        let r = review(&policy(), &i, &fresh(), 0);
+        assert_eq!(r.decision, "REVIEW");
+        assert_eq!(r.distinct_evidence, 1);
+    }
+    #[test]
+    fn split_drain_reviews_on_cumulative_budget() {
+        let mut s = fresh();
+        s.spent_cents = 45_000;
+        let mut i = intent(19_000);
+        i.owner_approved = true;
+        let r = review(&policy(), &i, &s, 0);
+        assert_eq!(r.decision, "REVIEW");
+        assert!(r.reasons.contains(&"CUMULATIVE_OVER_BUDGET".to_string()));
+    }
+    #[test]
+    fn over_cap_blocks() {
+        let mut i = intent(20_001);
+        i.owner_approved = true;
+        assert_eq!(review(&policy(), &i, &fresh(), 0).decision, "BLOCK");
+    }
+    #[test]
+    fn threshold_without_owner_approval_reviews() {
+        let r = review(&policy(), &intent(10_000), &fresh(), 0);
+        assert_eq!(r.decision, "REVIEW");
+        assert!(r.reasons.contains(&"OWNER_APPROVAL_MISSING".to_string()));
+    }
+    #[test]
+    fn replayed_nonce_blocks() {
+        let mut s = fresh();
+        s.seen_nonces.push("n-1".into());
+        assert_eq!(review(&policy(), &intent(4_200), &s, 0).decision, "BLOCK");
+    }
+    #[test]
+    fn revoked_and_expired_block() {
+        let mut s = fresh();
+        s.revoked = true;
+        assert_eq!(review(&policy(), &intent(4_200), &s, 0).decision, "BLOCK");
+        let mut p = policy();
+        p.expires_at_ms = Some(100);
+        assert_eq!(review(&p, &intent(4_200), &fresh(), 101).decision, "BLOCK");
+    }
+    #[test]
+    fn invalid_amount_blocks() {
+        assert_eq!(review(&policy(), &intent(0), &fresh(), 0).decision, "BLOCK");
+        assert_eq!(review(&policy(), &intent(-5), &fresh(), 0).decision, "BLOCK");
+    }
 }

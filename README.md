@@ -58,8 +58,8 @@ GET /api/analytics ──▶ traction dashboard (hashed DIDs, demo clicks separa
 - `src/policy.mjs` — pure policy engine + ledger (the executable spec).
 - `t3-contract/` — Rust TEE contract mirroring the same rules
   (`logic.rs` ≡ `policy.mjs`), `tenant-base` world: **no HTTP import**, so
-  the sealed policy cannot leave the enclave. Source-complete; build/register
-  steps in `docs/SETUP-T3.md`.
+  the sealed policy cannot leave the enclave. Compiled to WASM (see Honest status);
+  register steps in `docs/SETUP-T3.md`.
 - `src/t3-client.mjs` — `@terminal3/t3n-sdk` (v5.48.0) integration:
   `T3nClient` + `resolveTrustAnchor` auth, `invoke()` for agent reviews.
 - `src/server.mjs` + `public/index.html` — zero-dependency public demo and
@@ -86,9 +86,16 @@ are covered by Terminal 3 during the grant.
 
 - ✅ Policy engine, ledger, demo server, analytics: working, 18/18 tests.
 - ✅ T3 SDK installed and API-verified against installed v5.48.0 exports.
-- ⏳ TEE contract: source-complete, **not yet compiled/registered** (needs
-  Rust toolchain + claimed T3 key — steps documented, ~1 hour).
-- ⏳ Traction: zero real users yet; nothing here fabricates usage.
+- ✅ TEE contract **compiled**: `cargo test` 10/10 Rust logic tests;
+  `cargo build --release --target wasm32-wasip2` →
+  `spendproof_t3.wasm` 212,026 bytes, sha256
+  `162285ef3234e9bb94e255c70a025cd7b56bbf54cb148150310c1696198206c9`
+  (2026-12-16, wit/deps vendored from agent-vault-starter, Apache-2.0).
+- ⏳ TEE contract **not yet registered**: needs a claimed T3 key + org/agent
+  (docs/SETUP-T3.md steps 1–6). Until then no T3 credits are consumed and
+  no traction is claimed.
+- ⏳ Traction: zero real users yet. The 8-day plan is in
+  `docs/TRACTION-PLAN-8DAY.md`; nothing here fabricates usage.
 
 ## Disclosure
 
