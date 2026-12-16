@@ -94,8 +94,7 @@ are covered by Terminal 3 during the grant.
 - ⏳ TEE contract **not yet registered**: needs a claimed T3 key + org/agent
   (docs/SETUP-T3.md steps 1–6). Until then no T3 credits are consumed and
   no traction is claimed.
-- ⏳ Traction: zero real users yet. The 8-day plan is in
-  `docs/TRACTION-PLAN-8DAY.md`; nothing here fabricates usage.
+- ⏳ Traction: zero real users yet; nothing here fabricates usage.
 
 ## Disclosure
 
