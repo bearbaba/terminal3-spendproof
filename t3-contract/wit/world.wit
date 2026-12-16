@@ -1,0 +1,25 @@
+package z:spendproof@0.1.0;
+
+// tenant-base only: no HTTP import, so the sealed spend policy can never
+// leave the enclave through this contract.
+world spendproof {
+  import host:tenant/tenant-context@2.0.0;
+  import host:interfaces/logging@2.4.0;
+  import host:interfaces/kv-store@2.4.0;
+  export contracts;
+}
+
+interface contracts {
+  record generic-input {
+    input:        option<list<u8>>,
+    user-profile: option<list<u8>>,
+    context:      option<list<u8>>,
+  }
+
+  // Owner-only (self call): seal/replace the spend policy.
+  store-policy: func(req: generic-input) -> result<list<u8>, string>;
+  // Owner, or an agent the owner granted: review one spend intent.
+  review:       func(req: generic-input) -> result<list<u8>, string>;
+  // Owner-only (self call): delete the sealed policy.
+  forget:       func(req: generic-input) -> result<list<u8>, string>;
+}

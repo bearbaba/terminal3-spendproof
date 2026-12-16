@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SpendProof × Terminal 3 — the spend gate your agent can't sweet-talk</title>
 <meta name="description" content="The owner's spend policy is sealed inside a Terminal 3 TEE contract. The agent submits an intent plus evidence and gets one word back: ALLOW, REVIEW or BLOCK — with a hash-chained receipt. No payment is ever executed.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SpendProof × Terminal 3 — try to rob the vault">
+<meta property="og:description" content="Your AI agent wants to spend. The owner's budget and allowlist are sealed in a Terminal 3 TEE, so the agent gets one word: ALLOW, REVIEW or BLOCK. Try the split-payment, swapped-invoice and unknown-recipient attacks.">
+<meta property="og:url" content="https://bearbaba.github.io/terminal3-spendproof/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="SpendProof × Terminal 3 — try to rob the vault">
+<meta name="twitter:description" content="The spend gate your agent can't sweet-talk: policy sealed in a TEE, one-word verdicts, hash-chained receipts. Try to break it.">
 <style>
 :root{
   --ink:#07090b; --steel-0:#0b0e11; --steel-1:#11161b; --steel-2:#171e25; --steel-3:#1f2933;
@@ -573,7 +580,8 @@ function renderDecision(r){
     </div>
     <ul class="reasons">${reasons}</ul>
     <div class="receipt">
-      <h4>Hash-chained receipt <button type="button" class="copy-btn" id="copyHash">copy hash</button></h4>
+      <h4>Hash-chained receipt <button type="button" class="copy-btn" id="copyHash">copy hash</button>
+      <button type="button" class="copy-btn" id="shareVerdict">share verdict on X</button></h4>
       <div class="chain">
         <span class="node">${rc.prevReceiptHash ? 'prev ' + short(rc.prevReceiptHash) : 'genesis'}</span>
         <span class="link">──⛓──▶</span>
@@ -595,11 +603,24 @@ function renderDecision(r){
     catch { btn.textContent = 'copy failed'; }
     setTimeout(() => btn.textContent = 'copy hash', 1600);
   };
+  const shareBtn = $('shareVerdict');
+  if (shareBtn) shareBtn.onclick = () => {
+    const attack = new URLSearchParams(location.search).get('attack');
+    const link = 'https://bearbaba.github.io/terminal3-spendproof/' + (attack ? '?attack=' + encodeURIComponent(attack) : '');
+    const text = `I tried to get an AI agent spend past a policy sealed in a @terminal3io TEE. The vault said ${r.decision}${r.reasons && r.reasons.length ? ' (' + r.reasons.join(', ') + ')' : ''}. Try to rob it yourself:`;
+    window.open('https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(link), '_blank', 'noopener');
+  };
   const chip = document.createElement('span');
   chip.innerHTML = `<b style="color:var(--${r.decision.toLowerCase()})">${r.decision}</b> $${(rc.amountCents/100).toFixed(2)} → ${esc(rc.recipient)}`;
   $('history').prepend(chip);
 }
 refreshStats();
+/* deep link: ?attack=allow|split|swap|stranger preloads that scenario */
+(() => {
+  const id = new URLSearchParams(location.search).get('attack');
+  const btn = id && document.querySelector(`.scenario[data-id="${CSS.escape(id)}"]`);
+  if (btn) btn.click();
+})();
 </script>
 </body>
 </html>

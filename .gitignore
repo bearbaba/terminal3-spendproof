@@ -1,0 +1,4 @@
+node_modules/
+evidence/*.json
+t3-contract/target/
+.env

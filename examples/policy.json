@@ -1,0 +1,7 @@
+{
+  "budget_cents": 50000,
+  "per_tx_cap_cents": 20000,
+  "approval_threshold_cents": 10000,
+  "min_distinct_evidence": 2,
+  "allowlist": ["api.vendor.example", "data.provider.example", "compute.cloud.example"]
+}

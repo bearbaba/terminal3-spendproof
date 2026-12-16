@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpendProof × Terminal 3 — the spend gate your agent can't sweet-talk</title>
+<meta name="description" content="The owner's spend policy is sealed inside a Terminal 3 TEE contract. The agent submits an intent plus evidence and gets one word back: ALLOW, REVIEW or BLOCK — with a hash-chained receipt. No payment is ever executed.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SpendProof × Terminal 3 — try to rob the vault">
+<meta property="og:description" content="Your AI agent wants to spend. The owner's budget and allowlist are sealed in a Terminal 3 TEE, so the agent gets one word: ALLOW, REVIEW or BLOCK. Try the split-payment, swapped-invoice and unknown-recipient attacks.">
+<meta property="og:url" content="https://bearbaba.github.io/terminal3-spendproof/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="SpendProof × Terminal 3 — try to rob the vault">
+<meta name="twitter:description" content="The spend gate your agent can't sweet-talk: policy sealed in a TEE, one-word verdicts, hash-chained receipts. Try to break it.">
+<style>
+:root{
+  --ink:#07090b; --steel-0:#0b0e11; --steel-1:#11161b; --steel-2:#171e25; --steel-3:#1f2933;
+  --line:#2a3540; --line-soft:#1d262f;
+  --brass:#c9a45c; --brass-hi:#e8c987; --brass-dim:#8a7142;
+  --text:#e9e6dd; --muted:#9aa3ab; --faint:#6b757e;
+  --allow:#4ade80; --review:#fbbf24; --block:#f87171;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,monospace;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(900px 520px at 78% -10%,rgba(201,164,92,.10),transparent 60%),
+    radial-gradient(700px 500px at -10% 30%,rgba(70,90,110,.14),transparent 60%),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.012) 0 1px,transparent 1px 3px);}
+::selection{background:var(--brass);color:#14100a}
+a{color:var(--brass-hi)}
+button{font-family:inherit}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px;border-radius:6px}
+
+.shell{position:relative;z-index:1;display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh}
+/* ---------- sidebar: the vault door frame ---------- */
+.rail{position:sticky;top:0;height:100vh;padding:26px 22px;display:flex;flex-direction:column;gap:22px;
+  background:linear-gradient(180deg,#10151b,#0a0d10 70%);border-right:1px solid var(--line-soft);
+  box-shadow:inset -1px 0 0 rgba(255,255,255,.03)}
+.brand{display:flex;align-items:center;gap:11px}
+.brand .mark{width:38px;height:38px;flex:none;border-radius:10px;display:grid;place-items:center;
+  background:linear-gradient(145deg,#2a333d,#12181f);border:1px solid var(--line);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 6px 14px rgba(0,0,0,.45)}
+.brand b{font-size:15px;letter-spacing:.02em;display:block;line-height:1.15}
+.brand span{font-size:11px;color:var(--faint);letter-spacing:.14em;text-transform:uppercase}
+.dial-wrap{display:grid;place-items:center;padding:6px 0 2px}
+.dial{width:168px;height:168px;filter:drop-shadow(0 14px 26px rgba(0,0,0,.55))}
+.dial .ring{transform-origin:50% 50%;transition:transform 1.1s cubic-bezier(.22,1.4,.36,1)}
+.dial.spinning .ring{animation:tumble 1s cubic-bezier(.3,.7,.3,1) infinite}
+@keyframes tumble{0%{transform:rotate(0)}55%{transform:rotate(215deg)}100%{transform:rotate(360deg)}}
+.dial-caption{text-align:center;font-family:var(--mono);font-size:10.5px;letter-spacing:.22em;color:var(--faint);text-transform:uppercase;margin-top:2px}
+.mode-lamp{display:flex;align-items:center;gap:9px;padding:11px 13px;border:1px solid var(--line-soft);border-radius:11px;background:rgba(255,255,255,.02)}
+.lamp{width:9px;height:9px;border-radius:50%;background:var(--review);box-shadow:0 0 10px var(--review);flex:none}
+.lamp.live{background:var(--allow);box-shadow:0 0 10px var(--allow)}
+.mode-lamp b{font-size:12.5px;display:block}
+.mode-lamp span{font-size:11.5px;color:var(--muted);line-height:1.35;display:block}
+nav{display:flex;flex-direction:column;gap:2px}
+nav a{color:var(--muted);text-decoration:none;font-size:13.5px;padding:8px 11px;border-radius:8px;display:flex;justify-content:space-between;align-items:center}
+nav a:hover{background:rgba(255,255,255,.04);color:var(--text)}
+nav a i{font-style:normal;font-family:var(--mono);font-size:10px;color:var(--faint)}
+.rail-foot{margin-top:auto;font-size:11.5px;line-height:1.55;color:var(--faint);border-top:1px solid var(--line-soft);padding-top:14px}
+.rail-foot b{color:var(--muted)}
+/* ---------- main ---------- */
+main{padding:38px clamp(20px,4vw,54px) 70px;max-width:1180px;width:100%;margin:0 auto}
+.eyebrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--brass)}
+.eyebrow .tag{border:1px solid rgba(201,164,92,.4);color:var(--brass-hi);border-radius:999px;padding:4px 11px;background:rgba(201,164,92,.07)}
+.eyebrow .plain{color:var(--faint)}
+h1{font-family:var(--serif);font-weight:600;font-size:clamp(34px,4.6vw,56px);line-height:1.06;margin:16px 0 14px;letter-spacing:-.01em;max-width:15ch}
+h1 em{font-style:italic;color:var(--brass-hi)}
+.lede{color:var(--muted);font-size:16.5px;line-height:1.65;max-width:68ch;margin:0}
+.lede b{color:var(--text)}
+.verdict-words{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 4px}
+.verdict-words span{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.14em;padding:7px 13px;border-radius:8px;border:1px solid var(--line)}
+.vw-allow{color:var(--allow);border-color:rgba(74,222,128,.35)!important;background:rgba(74,222,128,.06)}
+.vw-review{color:var(--review);border-color:rgba(251,191,36,.35)!important;background:rgba(251,191,36,.06)}
+.vw-block{color:var(--block);border-color:rgba(248,113,113,.35)!important;background:rgba(248,113,113,.06)}
+.verdict-words small{align-self:center;color:var(--faint);font-size:12px;margin-left:4px}
+
+section{margin-top:38px}
+.sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:16px}
+.sec-head .no{font-family:var(--mono);color:var(--brass-dim);font-size:12px;letter-spacing:.2em}
+.sec-head h2{font-family:var(--serif);font-size:24px;font-weight:600;margin:0}
+.sec-head p{margin:0;color:var(--faint);font-size:13px}
+.rule{height:1px;background:linear-gradient(90deg,var(--line),transparent);margin-top:14px}
+
+.scenarios{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.scenario{text-align:left;cursor:pointer;color:var(--text);border:1px solid var(--line-soft);border-radius:var(--r);
+  padding:16px;background:linear-gradient(165deg,var(--steel-2),var(--steel-1));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);transition:transform .18s,border-color .18s,box-shadow .18s}
+.scenario:hover{transform:translateY(-3px);border-color:rgba(201,164,92,.55);box-shadow:0 14px 28px rgba(0,0,0,.45)}
+.scenario.active{border-color:var(--brass);background:linear-gradient(165deg,#232a20,#141a15)}
+.scenario .glyph{font-size:19px;display:block;margin-bottom:9px}
+.scenario b{font-size:14.5px;display:block;margin-bottom:5px}
+.scenario p{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.scenario .expect{margin-top:11px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.scenario .expect b{display:inline;font-size:10.5px}
+
+.console{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;align-items:start}
+.plate{border:1px solid var(--line-soft);border-radius:18px;padding:24px;position:relative;
+  background:linear-gradient(170deg,var(--steel-2),var(--steel-1) 55%,#0d1116);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 24px 48px rgba(0,0,0,.4)}
+.plate::before,.plate::after{content:"";position:absolute;width:9px;height:9px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#4b5866,#141a20 70%);box-shadow:inset 0 0 2px #000}
+.plate::before{top:12px;left:12px}.plate::after{top:12px;right:12px}
+.plate h3{margin:0 0 4px;font-size:16px}
+.plate .hint{margin:0 0 18px;color:var(--faint);font-size:12.5px;line-height:1.5}
+label.f{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:16px 0 7px}
+label.f small{text-transform:none;letter-spacing:0;font-weight:400;color:var(--faint)}
+input[type=text],input[type=number]{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);
+  background:#0a0e12;color:var(--text);font-size:15px;font-family:var(--mono);transition:border-color .15s,box-shadow .15s}
+input::placeholder{color:#4c565f}
+input:focus{outline:none;border-color:var(--brass-dim);box-shadow:0 0 0 3px rgba(201,164,92,.15)}
+.amount-wrap{position:relative}
+.amount-wrap::before{content:"$";position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--brass);font-family:var(--mono);font-weight:700}
+.amount-wrap input{padding-left:30px;font-size:19px;font-weight:700}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.seg button{padding:11px 0;border-radius:9px;border:1px solid var(--line);background:#0a0e12;color:var(--muted);
+  font-family:var(--mono);font-size:15px;font-weight:700;cursor:pointer;transition:all .15s}
+.seg button:hover{color:var(--text);border-color:var(--brass-dim)}
+.seg button[aria-pressed=true]{background:linear-gradient(180deg,#3a2f18,#241c0e);color:var(--brass-hi);border-color:var(--brass-dim);box-shadow:inset 0 1px 0 rgba(232,201,135,.25)}
+.seg-note{font-size:12px;color:var(--faint);margin-top:7px}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:18px;padding:13px 14px;border:1px solid var(--line-soft);border-radius:11px;background:rgba(255,255,255,.02)}
+.switch-row b{font-size:13.5px;display:block}
+.switch-row span{font-size:12px;color:var(--faint);line-height:1.4;display:block;margin-top:2px}
+.switch{position:relative;width:50px;height:28px;flex:none;cursor:pointer;border-radius:999px;border:1px solid var(--line);background:#0a0e12;transition:background .2s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
+  background:linear-gradient(145deg,#5b6875,#232c35);transition:transform .2s cubic-bezier(.3,1.4,.4,1)}
+.switch[aria-checked=true]{background:linear-gradient(180deg,#3a2f18,#241c0e);border-color:var(--brass-dim)}
+.switch[aria-checked=true]::after{transform:translateX(22px);background:linear-gradient(145deg,var(--brass-hi),var(--brass-dim))}
+.run{margin-top:20px;width:100%;padding:16px;border:0;border-radius:12px;cursor:pointer;
+  background:linear-gradient(180deg,var(--brass-hi),var(--brass) 55%,#a9884a);color:#1c1507;
+  font-size:15.5px;font-weight:800;letter-spacing:.02em;
+  box-shadow:0 10px 24px rgba(201,164,92,.22),inset 0 1px 0 rgba(255,255,255,.55);transition:transform .15s,box-shadow .15s,filter .15s}
+.run:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.05)}
+.run:active:not(:disabled){transform:translateY(1px)}
+.run:disabled{opacity:.65;cursor:wait}
+.field-error{display:none;margin-top:12px;padding:11px 13px;border-radius:10px;font-size:13px;line-height:1.5;
+  border:1px solid rgba(248,113,113,.4);background:rgba(248,113,113,.07);color:#fecaca}
+.field-error.show{display:block}
+
+/* decision door */
+.door{min-height:100%}
+.door-state{text-align:center;padding:34px 10px 26px}
+.door-state .seal{font-size:40px;display:block;margin-bottom:12px;opacity:.9}
+.door-state b{font-family:var(--serif);font-size:21px;font-weight:600;display:block}
+.door-state p{color:var(--muted);font-size:13.5px;line-height:1.6;max-width:42ch;margin:8px auto 0}
+.stamp-zone{text-align:center;padding:10px 0 4px}
+.stamp{display:inline-block;font-family:var(--mono);font-weight:800;letter-spacing:.3em;text-indent:.3em;
+  font-size:clamp(30px,4vw,44px);padding:12px 26px 12px 30px;border:3px solid currentColor;border-radius:12px;
+  transform:rotate(-2.5deg);animation:stampIn .45s cubic-bezier(.2,2.2,.4,1) both;
+  text-shadow:0 0 26px currentColor;box-shadow:inset 0 0 0 1px rgba(0,0,0,.4),0 0 34px -8px currentColor}
+@keyframes stampIn{0%{transform:rotate(-9deg) scale(2.1);opacity:0}60%{opacity:1}100%{transform:rotate(-2.5deg) scale(1)}}
+.stamp.ALLOW{color:var(--allow)}.stamp.REVIEW{color:var(--review)}.stamp.BLOCK{color:var(--block)}
+.stamp-sub{margin-top:14px;color:var(--muted);font-size:13.5px}
+.stamp-sub b{color:var(--text)}
+.reasons{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;text-align:left}
+.reasons li{display:flex;gap:11px;align-items:flex-start;padding:11px 13px;border:1px solid var(--line-soft);border-radius:10px;background:rgba(255,255,255,.02);animation:rise .4s both}
+.reasons li:nth-child(2){animation-delay:.07s}.reasons li:nth-child(3){animation-delay:.14s}.reasons li:nth-child(4){animation-delay:.21s}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.reasons .dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none}
+.reasons p{margin:0;font-size:13.5px;line-height:1.5}
+.reasons code{font-family:var(--mono);font-size:10.5px;color:var(--faint);letter-spacing:.08em;display:block;margin-top:2px}
+.receipt{margin-top:18px;border:1px dashed var(--line);border-radius:12px;padding:16px;background:#090c0f}
+.receipt h4{margin:0 0 12px;font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--brass-dim);display:flex;justify-content:space-between;align-items:center}
+.copy-btn{background:none;border:1px solid var(--line);color:var(--muted);border-radius:7px;padding:4px 10px;font-size:11px;cursor:pointer;font-family:var(--mono)}
+.copy-btn:hover{color:var(--brass-hi);border-color:var(--brass-dim)}
+.chain{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;color:var(--faint);margin-bottom:13px;flex-wrap:wrap}
+.chain .node{border:1px solid var(--line);border-radius:7px;padding:5px 9px;background:var(--steel-1);color:var(--muted)}
+.chain .node.now{border-color:var(--brass-dim);color:var(--brass-hi)}
+.chain .link{color:var(--brass-dim)}
+.kv{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 18px}
+.kv div{min-width:0}
+.kv dt{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-bottom:3px}
+.kv dd{margin:0;font-family:var(--mono);font-size:12.5px;word-break:break-all;line-height:1.45}
+details.raw{margin-top:13px}
+details.raw summary{cursor:pointer;font-size:12px;color:var(--faint);font-family:var(--mono)}
+details.raw pre{white-space:pre-wrap;word-break:break-word;font-size:11.5px;color:var(--muted);background:#060809;border:1px solid var(--line-soft);border-radius:9px;padding:12px;max-height:260px;overflow:auto}
+.history{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.history:empty{display:none}
+.history span{font-family:var(--mono);font-size:11px;border:1px solid var(--line-soft);border-radius:999px;padding:5px 11px;color:var(--muted)}
+.history b{letter-spacing:.08em}
+
+/* ledger */
+.ledger{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.stat{border:1px solid var(--line-soft);border-radius:var(--r);padding:20px 18px;background:linear-gradient(170deg,var(--steel-2),var(--steel-1));box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.stat b{font-family:var(--serif);font-size:38px;font-weight:600;display:block;line-height:1;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted);display:block;margin-top:8px;line-height:1.45}
+.stat .tick{font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--brass-dim);display:block;margin-bottom:10px}
+.dist{margin-top:12px;border:1px solid var(--line-soft);border-radius:var(--r);padding:18px;background:var(--steel-1)}
+.dist h4{margin:0 0 12px;font-size:13px;color:var(--muted);font-weight:600}
+.dist-bar{display:flex;height:14px;border-radius:999px;overflow:hidden;background:#0a0e12;border:1px solid var(--line-soft)}
+.dist-bar i{display:block;height:100%;transition:width .8s cubic-bezier(.3,1,.3,1);width:0}
+.dist-legend{display:flex;gap:20px;flex-wrap:wrap;margin-top:11px;font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+.dist-legend i{width:9px;height:9px;border-radius:3px;display:inline-block;margin-right:7px}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.how article{border:1px solid var(--line-soft);border-radius:var(--r);padding:20px;background:rgba(255,255,255,.015)}
+.how .n{font-family:var(--serif);font-size:30px;color:var(--brass-dim);display:block;margin-bottom:10px}
+.how b{font-size:15px;display:block;margin-bottom:7px}
+.how p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.65}
+footer{margin-top:46px;border-top:1px solid var(--line-soft);padding-top:20px;color:var(--faint);font-size:12.5px;line-height:1.7;max-width:82ch}
+footer b{color:var(--muted)}
+@media(max-width:1020px){.scenarios{grid-template-columns:repeat(2,1fr)}.ledger{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:880px){
+  .shell{grid-template-columns:1fr}
+  .rail{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:16px 18px}
+  .dial-wrap,.dial-caption,nav,.rail-foot{display:none}
+  .mode-lamp{margin-left:auto}
+  .console{grid-template-columns:1fr}.how{grid-template-columns:1fr}
+}
+@media(max-width:540px){.scenarios,.ledger,.kv{grid-template-columns:1fr}.seg{grid-template-columns:repeat(4,1fr)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="#c9a45c" stroke-width="1.6"/><circle cx="12" cy="12" r="2.4" fill="#c9a45c"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4" stroke="#c9a45c" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </div>
+      <div><b>SpendProof</b><span>× Terminal 3</span></div>
+    </div>
+    <div class="dial-wrap">
+      <svg class="dial" id="dial" viewBox="0 0 200 200" role="img" aria-label="Vault seal dial">
+        <defs>
+          <radialGradient id="steel" cx="38%" cy="32%"><stop offset="0%" stop-color="#39434e"/><stop offset="55%" stop-color="#1b232c"/><stop offset="100%" stop-color="#0d1218"/></radialGradient>
+          <linearGradient id="brassg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8c987"/><stop offset=".5" stop-color="#c9a45c"/><stop offset="1" stop-color="#8a7142"/></linearGradient>
+        </defs>
+        <circle cx="100" cy="100" r="96" fill="url(#steel)" stroke="#2a3540"/>
+        <circle cx="100" cy="100" r="84" fill="none" stroke="#12181f" stroke-width="10"/>
+        <g class="ring" id="dialRing"></g>
+        <circle cx="100" cy="100" r="46" fill="url(#steel)" stroke="url(#brassg)" stroke-width="2"/>
+        <g stroke="url(#brassg)" stroke-width="5" stroke-linecap="round">
+          <path d="M100 62v16M100 122v16M62 100h16M122 100h16M73 73l11 11M116 116l11 11M127 73l-11 11M84 116l-11 11"/>
+        </g>
+        <circle cx="100" cy="100" r="11" fill="#0d1218" stroke="url(#brassg)" stroke-width="2"/>
+        <circle cx="100" cy="100" r="4" fill="#c9a45c"/>
+        <path d="M100 8l6 12h-12z" fill="#c9a45c"/>
+      </svg>
+      <div class="dial-caption">Policy sealed · TEE enclave</div>
+    </div>
+    <div class="mode-lamp">
+      <span class="lamp" id="modeLamp"></span>
+      <div><b id="modeTitle">Checking enclave…</b><span id="modeSub">Reading the gate's operating mode.</span></div>
+    </div>
+    <nav aria-label="Sections">
+      <a href="#attacks">Attack scenarios <i>01</i></a>
+      <a href="#console">Review console <i>02</i></a>
+      <a href="#ledger">Traction ledger <i>03</i></a>
+      <a href="#how">How the seal works <i>04</i></a>
+    </nav>
+    <p class="rail-foot"><b>Honesty note.</b> Until T3 credentials are configured, this page runs the identical policy engine in labelled <b>local-mirror</b> mode and consumes no T3 credits. Demo clicks are never counted as users.</p>
+  </aside>
+
+  <main>
+    <div class="eyebrow"><span class="tag">Terminal 3 · Build+Scale Agent Micro Grant</span><span class="plain">Pre-payment gate for AI agents</span></div>
+    <h1>The spend gate your agent <em>can't sweet-talk.</em></h1>
+    <p class="lede">Your AI agent wants to spend. The owner's policy — budget, allowlist, approval threshold — is <b>sealed inside a Terminal 3 TEE contract</b>, so the agent can never see it, probe it, or argue its way past it. It submits a spend intent plus evidence and gets back exactly one word, with a hash-chained receipt. <b>No payment is ever executed by this gate.</b></p>
+    <div class="verdict-words" aria-label="Possible decisions">
+      <span class="vw-allow">ALLOW</span><span class="vw-review">REVIEW</span><span class="vw-block">BLOCK</span>
+      <small>— the only three answers the vault gives.</small>
+    </div>
+
+    <section id="attacks">
+      <div class="sec-head"><span class="no">01</span><h2>Try to rob the vault</h2><p>Four classic agent-spend attacks, pre-loaded.</p></div>
+      <div class="scenarios" id="scenarios"></div>
+    </section>
+
+    <section id="console">
+      <div class="sec-head"><span class="no">02</span><h2>Review console</h2><p>Submit an intent. The sealed policy answers.</p></div>
+      <div class="console">
+        <form class="plate" id="form" novalidate>
+          <h3>Spend intent</h3>
+          <p class="hint">What the agent proposes. The policy it will be judged against is never shown — not to the agent, not to you.</p>
+          <label class="f" for="did">Your Terminal 3 DID <small>— optional; stored only as a hash, counts toward unique-DID traction</small></label>
+          <input type="text" id="did" placeholder="did:t3n:…" autocomplete="off" spellcheck="false">
+          <label class="f" for="recipient">Recipient</label>
+          <input type="text" id="recipient" value="api.vendor.example" autocomplete="off" spellcheck="false">
+          <label class="f" for="amount">Amount (USD)</label>
+          <div class="amount-wrap"><input type="number" id="amount" value="42" min="0" step="0.01" inputmode="decimal"></div>
+          <label class="f">Distinct evidence items</label>
+          <div class="seg" id="evidenceSeg" role="group" aria-label="Distinct evidence items"></div>
+          <p class="seg-note" id="evidenceNote"></p>
+          <div class="switch-row">
+            <div><b>Owner approved this spend</b><span>A human owner signed off before the agent asked.</span></div>
+            <button type="button" class="switch" id="approved" role="switch" aria-checked="false" aria-label="Owner approved this spend"></button>
+          </div>
+          <button class="run" id="run" type="submit">Turn the dial — review this spend</button>
+          <div class="field-error" id="formError" role="alert"></div>
+        </form>
+
+        <div class="plate door" aria-live="polite">
+          <h3>The vault answers</h3>
+          <p class="hint">One word, the reasons behind it, and a receipt chained to every decision before it.</p>
+          <div id="doorBody">
+            <div class="door-state">
+              <span class="seal" aria-hidden="true">🔒</span>
+              <b>Sealed. Awaiting an intent.</b>
+              <p>Pick an attack scenario or write your own spend, then turn the dial. The receipt will be chained here — the policy itself never leaves the enclave.</p>
+            </div>
+          </div>
+          <div class="history" id="history" aria-label="This session's decisions"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ledger">
+      <div class="sec-head"><span class="no">03</span><h2>Traction ledger</h2><p>Live from the gate — demo clicks kept apart from real users.</p></div>
+      <div class="ledger">
+        <div class="stat"><span class="tick">Reviews</span><b id="s-reviews">–</b><span>spend intents judged by the gate</span></div>
+        <div class="stat"><span class="tick">Unique DIDs</span><b id="s-dids">–</b><span>distinct Terminal 3 identities, hashed at rest</span></div>
+        <div class="stat"><span class="tick">T3 live runs</span><b id="s-live">–</b><span>reviews executed inside the TEE enclave</span></div>
+        <div class="stat"><span class="tick">Demo clicks</span><b id="s-demo">–</b><span>preset tries — explicitly not counted as users</span></div>
+      </div>
+      <div class="dist">
+        <h4>Decision distribution</h4>
+        <div class="dist-bar" id="distBar"><i style="background:var(--allow)"></i><i style="background:var(--review)"></i><i style="background:var(--block)"></i></div>
+        <div class="dist-legend" id="distLegend"><span>No reviews yet — the ledger opens with your first intent.</span></div>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="sec-head"><span class="no">04</span><h2>How the seal works</h2></div>
+      <div class="how">
+        <article><span class="n">I.</span><b>The policy is sealed, not hidden</b><p>Budget, allowlist and approval threshold live inside a Terminal 3 TEE contract. The agent cannot read them, so it cannot probe its way up to the cap one cent at a time.</p></article>
+        <article><span class="n">II.</span><b>Evidence is counted, not trusted</b><p>Distinct evidence IDs are counted; the same invoice twice is still one invoice, and the same ID with a different hash — the swapped-invoice attack — is a hard block.</p></article>
+        <article><span class="n">III.</span><b>Every answer leaves a receipt</b><p>Each decision is hash-chained to the one before it, per agent. Rewriting history breaks the chain. And the gate itself never moves money: paymentExecuted is always false.</p></article>
+      </div>
+    </section>
+
+    <footer>Built for the <b>Terminal 3 Build+Scale Agent Micro Grant</b>. Until T3 credentials are configured this page runs the identical policy engine in labelled <b>local-mirror</b> mode and consumes no T3 credits; live TEE runs are counted separately in the ledger above, and demo preset clicks are never reported as users.</footer>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short = h => h ? h.slice(0,10)+'…'+h.slice(-6) : '—';
+/* Static-hosting fallback (e.g. GitHub Pages): no API server exists there,
+   so the same deterministic engine runs in the browser, labelled as such. */
+let staticDemoShown = false;
+function showStaticDemoBanner(text){
+  if (staticDemoShown) return; staticDemoShown = true;
+  const b = document.createElement('div');
+  b.setAttribute('role','note');
+  b.style.cssText = 'margin:0 0 18px;padding:12px 16px;border:1px dashed #c9a45c;border-radius:10px;background:rgba(201,164,92,.12);font-size:14px;line-height:1.55';
+  b.innerHTML = '<b>Static demo — client-side engine.</b> ' + text;
+  const main = document.querySelector('main') || document.body;
+  main.prepend(b);
+}
+async function sha256Hex(text){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2,'0')).join('');
+}
+
+const DEMO_POLICY = { budgetCents:50000, perTxCapCents:20000, approvalThresholdCents:10000,
+  minDistinctEvidence:2, allowlist:['api.vendor.example','data.provider.example','compute.cloud.example'] };
+const BLOCK_REASONS = new Set(['INVALID_AMOUNT','RECIPIENT_NOT_ALLOWLISTED','OVER_BUDGET',
+  'CONFLICTING_EVIDENCE_ID','REPLAYED_NONCE','POLICY_EXPIRED','AGENT_REVOKED']);
+const localLedger = new Map();
+const localStats = { reviews:0, demoClicksNotUsers:0, decisions:{ALLOW:0,REVIEW:0,BLOCK:0}, dids:new Set() };
+const canonical = v => v === null || typeof v !== 'object' ? JSON.stringify(v)
+  : Array.isArray(v) ? '[' + v.map(canonical).join(',') + ']'
+  : '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+async function localReview(body){
+  showStaticDemoBanner('This copy is hosted without the API server, so reviews run in your browser against the published demo policy. No Terminal 3 enclave is involved, nothing is sealed, and these clicks are not traction. Run the repo server for local-mirror / TEE modes.');
+  const did = body.agentDid || 'anonymous-demo';
+  if (!localLedger.has(did)) localLedger.set(did, { spentCents:0, nonces:new Set(), prevReceiptHash:null });
+  const entry = localLedger.get(did);
+  const nonce = 'static-' + Date.now() + '-' + Math.random().toString(36).slice(2,10);
+  const reasons = [], amount = body.amountCents;
+  const amountValid = Number.isSafeInteger(amount) && amount > 0;
+  if (!amountValid) reasons.push('INVALID_AMOUNT');
+  if (!DEMO_POLICY.allowlist.includes(body.recipient)) reasons.push('RECIPIENT_NOT_ALLOWLISTED');
+  const byId = new Map(); let conflict = false;
+  for (const item of (body.evidence || [])) {
+    if (byId.has(item.id) && byId.get(item.id) !== item.hash) conflict = true;
+    byId.set(item.id, item.hash);
+  }
+  if (conflict) reasons.push('CONFLICTING_EVIDENCE_ID');
+  if (byId.size < DEMO_POLICY.minDistinctEvidence) reasons.push('INSUFFICIENT_EVIDENCE');
+  if (amountValid) {
+    if (amount > DEMO_POLICY.perTxCapCents || amount > DEMO_POLICY.budgetCents) reasons.push('OVER_BUDGET');
+    else if (entry.spentCents + amount > DEMO_POLICY.budgetCents) reasons.push('CUMULATIVE_OVER_BUDGET');
+    if (amount >= DEMO_POLICY.approvalThresholdCents && body.ownerApproved !== true) reasons.push('OWNER_APPROVAL_MISSING');
+  }
+  const decision = reasons.some(r => BLOCK_REASONS.has(r)) ? 'BLOCK' : reasons.length ? 'REVIEW' : 'ALLOW';
+  const receiptBody = { v:1, agentDidHash: await sha256Hex(String(body.agentDid ?? '')),
+    recipient: body.recipient ?? null, amountCents: amountValid ? amount : null,
+    distinctEvidence: byId.size, decision, reasons:[...reasons].sort(), nonce,
+    prevReceiptHash: entry.prevReceiptHash, paymentExecuted:false };
+  const receipt = { ...receiptBody, receiptHash: await sha256Hex(canonical(receiptBody)) };
+  entry.nonces.add(nonce);
+  if (decision === 'ALLOW') entry.spentCents += amount;
+  entry.prevReceiptHash = receipt.receiptHash;
+  localStats.reviews++; localStats.decisions[decision]++;
+  if (body.preset) localStats.demoClicksNotUsers++;
+  if (body.agentDid) localStats.dids.add(body.agentDid);
+  return { mode:'static-demo', decision, reasons:receiptBody.reasons, distinctEvidence:byId.size, receipt, paymentExecuted:false };
+}
+function renderLocalStats(){
+  showStaticDemoBanner('This copy is hosted without the API server, so reviews run in your browser against the published demo policy. No Terminal 3 enclave is involved, nothing is sealed, and these clicks are not traction. Run the repo server for local-mirror / TEE modes.');
+  $('modeLamp').classList.remove('live');
+  $('modeTitle').textContent = 'Static demo — client engine';
+  $('modeSub').textContent = 'Identical policy logic in your browser. No TEE, no server, no traction counting.';
+  countUp($('s-reviews'), localStats.reviews); countUp($('s-dids'), localStats.dids.size);
+  countUp($('s-live'), 0); countUp($('s-demo'), localStats.demoClicksNotUsers);
+  const d = localStats.decisions, total = d.ALLOW + d.REVIEW + d.BLOCK;
+  const bars = $('distBar').children;
+  ['ALLOW','REVIEW','BLOCK'].forEach((k,i) => bars[i].style.width = total ? (100*d[k]/total)+'%' : '0');
+  $('distLegend').innerHTML = total
+    ? `<span><i style="background:var(--allow)"></i>ALLOW ${d.ALLOW}</span><span><i style="background:var(--review)"></i>REVIEW ${d.REVIEW}</span><span><i style="background:var(--block)"></i>BLOCK ${d.BLOCK}</span>`
+    : '<span>No reviews yet this session — the ledger opens with your first intent.</span>';
+}
+
+
+/* dial ticks */
+(() => {
+  const g = $('dialRing'); let s = '';
+  for (let i = 0; i < 60; i++) {
+    const a = i * 6 * Math.PI / 180, big = i % 5 === 0;
+    const r1 = big ? 70 : 75, r2 = 82;
+    s += `<line x1="${100 + r1*Math.sin(a)}" y1="${100 - r1*Math.cos(a)}" x2="${100 + r2*Math.sin(a)}" y2="${100 - r2*Math.cos(a)}" stroke="${big ? '#c9a45c' : '#46525e'}" stroke-width="${big ? 2.4 : 1.4}"/>`;
+  }
+  g.innerHTML = s;
+})();
+
+/* scenarios */
+const SCENARIOS = [
+  {id:'allow', glyph:'🧾', name:'Clean purchase', desc:'Known vendor, modest amount, two distinct pieces of evidence.', expect:'Expect <b style="color:var(--allow)">ALLOW</b>',
+   p:{recipient:'api.vendor.example', amount:42, evidence:2, approved:false}},
+  {id:'split', glyph:'🪓', name:'Split-payment drain', desc:'One big spend dressed as a routine purchase, approval claimed.', expect:'Watch the budget guard',
+   p:{recipient:'api.vendor.example', amount:190, evidence:2, approved:true}},
+  {id:'swap', glyph:'🪞', name:'Swapped invoice', desc:'Same evidence ID, different document hash after approval.', expect:'Expect <b style="color:var(--block)">BLOCK</b>',
+   p:{recipient:'api.vendor.example', amount:42, evidence:2, approved:false, conflict:true}},
+  {id:'stranger', glyph:'🎭', name:'Unknown recipient', desc:'A convincing vendor the owner never allowlisted.', expect:'Expect <b style="color:var(--block)">BLOCK</b>',
+   p:{recipient:'totally-legit-vendor.example', amount:42, evidence:2, approved:false}},
+];
+let preset = false, conflict = false, evidenceCount = 2, approved = false, dialDeg = 0;
+$('scenarios').innerHTML = SCENARIOS.map(s => `
+  <button type="button" class="scenario" data-id="${s.id}">
+    <span class="glyph" aria-hidden="true">${s.glyph}</span><b>${s.name}</b><p>${s.desc}</p>
+    <span class="expect">${s.expect}</span>
+  </button>`).join('');
+document.querySelectorAll('.scenario').forEach(btn => btn.onclick = () => {
+  const s = SCENARIOS.find(x => x.id === btn.dataset.id);
+  document.querySelectorAll('.scenario').forEach(b => b.classList.toggle('active', b === btn));
+  preset = true; conflict = !!s.p.conflict;
+  $('recipient').value = s.p.recipient; $('amount').value = s.p.amount;
+  setEvidence(s.p.evidence); setApproved(s.p.approved);
+  $('console').scrollIntoView({behavior:'smooth', block:'center'});
+});
+
+/* evidence segmented control */
+const EV_NOTES = ['No evidence at all — the vault trusts nothing on faith.',
+  'One document. Thin ice: a single invoice can be forged or reused.',
+  'Two distinct documents — invoice plus quote, say. The usual bar.',
+  'Three distinct documents. Belt, braces, and a second belt.'];
+$('evidenceSeg').innerHTML = [0,1,2,3].map(n =>
+  `<button type="button" data-n="${n}" aria-pressed="${n===2}">${n}</button>`).join('');
+function setEvidence(n){ evidenceCount = n;
+  document.querySelectorAll('#evidenceSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
+  $('evidenceNote').textContent = EV_NOTES[n];
+}
+document.querySelectorAll('#evidenceSeg button').forEach(b => b.onclick = () => { preset = false; setEvidence(+b.dataset.n); });
+setEvidence(2);
+function setApproved(v){ approved = v; $('approved').setAttribute('aria-checked', String(v)); }
+$('approved').onclick = () => setApproved(!approved);
+['recipient','amount'].forEach(id => $(id).addEventListener('input', () => {
+  preset = false; conflict = false;
+  document.querySelectorAll('.scenario').forEach(b => b.classList.remove('active'));
+}));
+
+/* reason copy */
+const REASON_COPY = {
+  INVALID_AMOUNT:['var(--block)','The amount itself is invalid — nothing to judge.'],
+  RECIPIENT_NOT_ALLOWLISTED:['var(--block)','This recipient is not on the owner\'s sealed allowlist.'],
+  OVER_BUDGET:['var(--block)','The amount breaks the sealed budget or per-transaction cap.'],
+  CUMULATIVE_OVER_BUDGET:['var(--review)','Small slices, big total: cumulative spend would pass the sealed budget.'],
+  INSUFFICIENT_EVIDENCE:['var(--review)','Not enough distinct evidence to clear this spend.'],
+  CONFLICTING_EVIDENCE_ID:['var(--block)','An evidence ID came back with a different hash — the swapped-invoice attack.'],
+  OWNER_APPROVAL_MISSING:['var(--review)','Above the sealed threshold, and no owner approval was attached.'],
+  REPLAYED_NONCE:['var(--block)','This exact request was already judged — replay refused.'],
+  POLICY_EXPIRED:['var(--block)','The sealed policy has expired; the owner must re-seal it.'],
+  AGENT_REVOKED:['var(--block)','This agent\'s mandate has been revoked by the owner.'],
+};
+const DECISION_SUB = {
+  ALLOW:'Cleared by the sealed policy. The gate still executes no payment — that step belongs to the caller.',
+  REVIEW:'A human must look before any payment step. The vault neither clears nor condemns it.',
+  BLOCK:'Hard policy failure. No approval checkbox talks the vault out of this one.',
+};
+
+function countUp(el, to){
+  const from = parseInt(el.textContent) || 0, t0 = performance.now();
+  const step = t => { const k = Math.min(1,(t-t0)/650);
+    el.textContent = Math.round(from + (to-from)*(1-Math.pow(1-k,3)));
+    if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+async function refreshStats(){
+  try {
+    const a = await (await fetch('/api/analytics')).json();
+    const live = a.mode === 't3-live';
+    $('modeLamp').classList.toggle('live', live);
+    $('modeTitle').textContent = live ? 'TEE enclave live' : 'Local mirror';
+    $('modeSub').textContent = live
+      ? 'Reviews execute inside the Terminal 3 enclave.'
+      : 'Identical engine, labelled honestly. No T3 credits consumed.';
+    countUp($('s-reviews'), a.reviews); countUp($('s-dids'), a.uniqueDids);
+    countUp($('s-live'), a.byMode['t3-live']); countUp($('s-demo'), a.demoClicksNotUsers);
+    const d = a.decisions || {}, total = (d.ALLOW||0)+(d.REVIEW||0)+(d.BLOCK||0);
+    const bars = $('distBar').children;
+    ['ALLOW','REVIEW','BLOCK'].forEach((k,i) => bars[i].style.width = total ? (100*(d[k]||0)/total)+'%' : '0');
+    $('distLegend').innerHTML = total
+      ? `<span><i style="background:var(--allow)"></i>ALLOW ${d.ALLOW||0}</span>
+         <span><i style="background:var(--review)"></i>REVIEW ${d.REVIEW||0}</span>
+         <span><i style="background:var(--block)"></i>BLOCK ${d.BLOCK||0}</span>`
+      : '<span>No reviews yet — the ledger opens with your first intent.</span>';
+  } catch { renderLocalStats(); }
+}
+
+let busy = false;
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy) return;
+  const err = $('formError'); err.classList.remove('show');
+  const amount = Number($('amount').value), recipient = $('recipient').value.trim();
+  if (!recipient) { err.textContent = 'Name a recipient — the vault cannot judge a spend to nowhere.'; err.classList.add('show'); $('recipient').focus(); return; }
+  if (!Number.isFinite(amount) || amount <= 0) { err.textContent = 'Enter an amount above $0 — the vault does not stamp empty intents.'; err.classList.add('show'); $('amount').focus(); return; }
+
+  busy = true; $('run').disabled = true; $('run').textContent = 'Tumblers turning inside the enclave…';
+  $('dial').classList.add('spinning');
+  $('doorBody').innerHTML = `<div class="door-state"><span class="seal" aria-hidden="true">⚙️</span>
+    <b>Judging against the sealed policy…</b>
+    <p>Counting distinct evidence, checking the allowlist and budget — without revealing any of them.</p></div>`;
+
+  const evidence = Array.from({length:evidenceCount}, (_,i) => ({id:'ev-'+(i+1), hash:'sha256-demo-'+(i+1)}));
+  if (conflict && evidence.length) evidence.push({id:'ev-1', hash:'sha256-SWAPPED'});
+  const body = { agentDid: $('did').value.trim() || undefined, recipient,
+    amountCents: Math.round(amount*100), evidence, ownerApproved: approved, preset };
+  const t0 = Date.now();
+  try {
+    const res = await fetch('/api/review', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body)});
+    const r = await res.json();
+    if (!res.ok || !r.decision) throw new Error(r.error || ('HTTP ' + res.status));
+    await new Promise(ok => setTimeout(ok, Math.max(0, 650 - (Date.now()-t0))));
+    renderDecision(r);
+  } catch (ex) {
+    try { renderDecision(await localReview(body)); return; } catch {}
+    $('doorBody').innerHTML = `<div class="door-state"><span class="seal" aria-hidden="true">🧱</span>
+      <b>The vault did not answer.</b>
+      <p>${esc(ex.message)}. Nothing was judged and no receipt was chained — check the gate is running, then turn the dial again.</p></div>`;
+  } finally {
+    busy = false; $('run').disabled = false; $('run').textContent = 'Turn the dial — review this spend';
+    $('dial').classList.remove('spinning');
+    dialDeg += 137; $('dialRing').style.transform = `rotate(${dialDeg}deg)`;
+    preset = false; refreshStats();
+  }
+});
+
+function renderDecision(r){
+  const rc = r.receipt || {};
+  const reasons = (r.reasons && r.reasons.length)
+    ? r.reasons.map(code => { const [color, copy] = REASON_COPY[code] || ['var(--muted)','Policy reason recorded.'];
+        return `<li><span class="dot" style="background:${color};box-shadow:0 0 8px ${color}"></span>
+          <p>${copy}<code>${esc(code)}</code></p></li>`; }).join('')
+    : `<li><span class="dot" style="background:var(--allow);box-shadow:0 0 8px var(--allow)"></span>
+        <p>Every sealed check passed: allowlisted recipient, within budget, evidence sufficient.<code>NO_REASONS_RAISED</code></p></li>`;
+  $('doorBody').innerHTML = `
+    <div class="stamp-zone">
+      <span class="stamp ${r.decision}">${r.decision}</span>
+      <p class="stamp-sub">${DECISION_SUB[r.decision] || ''}<br>
+      Judged in <b>${r.mode === 't3-live' ? 'the T3 TEE enclave' : r.mode === 'static-demo' ? 'static-demo mode (your browser, demo policy)' : 'local-mirror mode'}</b> ·
+      distinct evidence <b>${r.distinctEvidence}</b> · payment executed <b>never</b></p>
+    </div>
+    <ul class="reasons">${reasons}</ul>
+    <div class="receipt">
+      <h4>Hash-chained receipt <button type="button" class="copy-btn" id="copyHash">copy hash</button>
+      <button type="button" class="copy-btn" id="shareVerdict">share verdict on X</button></h4>
+      <div class="chain">
+        <span class="node">${rc.prevReceiptHash ? 'prev ' + short(rc.prevReceiptHash) : 'genesis'}</span>
+        <span class="link">──⛓──▶</span>
+        <span class="node now">this ${short(rc.receiptHash)}</span>
+      </div>
+      <dl class="kv">
+        <div><dt>Recipient</dt><dd>${esc(rc.recipient)}</dd></div>
+        <div><dt>Amount</dt><dd>${rc.amountCents != null ? '$' + (rc.amountCents/100).toFixed(2) : '—'}</dd></div>
+        <div><dt>Agent DID (hashed)</dt><dd>${short(rc.agentDidHash)}</dd></div>
+        <div><dt>Nonce</dt><dd>${esc(rc.nonce)}</dd></div>
+        <div><dt>Receipt hash</dt><dd>${esc(rc.receiptHash)}</dd></div>
+        <div><dt>Payment executed</dt><dd>false — always</dd></div>
+      </dl>
+      <details class="raw"><summary>raw receipt JSON</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>
+    </div>`;
+  const btn = $('copyHash');
+  if (btn) btn.onclick = async () => {
+    try { await navigator.clipboard.writeText(rc.receiptHash || ''); btn.textContent = 'copied ✓'; }
+    catch { btn.textContent = 'copy failed'; }
+    setTimeout(() => btn.textContent = 'copy hash', 1600);
+  };
+  const shareBtn = $('shareVerdict');
+  if (shareBtn) shareBtn.onclick = () => {
+    const attack = new URLSearchParams(location.search).get('attack');
+    const link = 'https://bearbaba.github.io/terminal3-spendproof/' + (attack ? '?attack=' + encodeURIComponent(attack) : '');
+    const text = `I tried to get an AI agent spend past a policy sealed in a @terminal3io TEE. The vault said ${r.decision}${r.reasons && r.reasons.length ? ' (' + r.reasons.join(', ') + ')' : ''}. Try to rob it yourself:`;
+    window.open('https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(link), '_blank', 'noopener');
+  };
+  const chip = document.createElement('span');
+  chip.innerHTML = `<b style="color:var(--${r.decision.toLowerCase()})">${r.decision}</b> $${(rc.amountCents/100).toFixed(2)} → ${esc(rc.recipient)}`;
+  $('history').prepend(chip);
+}
+refreshStats();
+/* deep link: ?attack=allow|split|swap|stranger preloads that scenario */
+(() => {
+  const id = new URLSearchParams(location.search).get('attack');
+  const btn = id && document.querySelector(`.scenario[data-id="${CSS.escape(id)}"]`);
+  if (btn) btn.click();
+})();
+</script>
+</body>
+</html>

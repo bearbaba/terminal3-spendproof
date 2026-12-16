@@ -1,0 +1,10 @@
+{
+  "recipient": "api.vendor.example",
+  "amount_cents": 4200,
+  "evidence": [
+    {"id": "invoice-1", "hash": "sha256:..."},
+    {"id": "quote-1", "hash": "sha256:..."}
+  ],
+  "owner_approved": false,
+  "nonce": "unique-per-request"
+}
