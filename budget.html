@@ -21,55 +21,68 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px 6px;b
 footer{padding:20px 36px;color:#64769c;font-size:13px;max-width:1500px;margin:auto}
 @media(max-width:1000px){main{grid-template-columns:1fr}}
 </style></head><body>
-<header><div><h1>Agent <span>Budget Guardrail</span></h1><div class="sub">Estimate the cost. Check the quota. <b>Before</b> your agent dies mid-task. · Terminal 3 TEE-sealed policy</div></div><div class="badge">● LIVE ON T3 TESTNET</div></header>
+<header><div><h1>Agent <span>Budget Guardrail</span></h1><div class="sub">Check what a Terminal 3 call costs against your agent's quota <b>before</b> it runs. · calculator + measured data</div></div><div class="badge" id="badge" style="background:#3d3212;color:#f5c542">◌ NO MEASUREMENT LOADED</div></header>
 <main>
-<section class="card"><h2>Agent quota</h2>
-<div class="big"><span id="quota">555</span> <span style="font-size:16px;color:#8fa3c8">test credits</span></div>
-<div class="bar"><i id="bar" style="width:92%"></i></div>
-<div class="row"><span>Daily cap</span><b>600 credits</b></div>
-<div class="row"><span>Per-task hard cap</span><b>200 credits</b></div>
-<div class="row"><span>Measured TEE invoke</span><b class="gold">&gt;50 credits / call</b></div>
-<div class="row"><span>Tests</span><b class="green">21 / 21 passing</b></div>
-<h2 style="margin-top:22px">Real lesson, 23 Dec 2026</h2>
-<p style="font-size:14px;line-height:1.6;color:#c4d2ee">We funded our agent with <b>5 credits</b>. One real TEE invoke costs <b class="gold">&gt;50</b>. The agent would have died on its first task. Budget Guardrail estimates that cost <i>before</i> the run — and blocks what the quota can't afford.</p>
+<section class="card"><h2>Your agent's quota</h2>
+<label>Remaining test credits (type yours)</label><input id="quota" type="number" value="555" min="0">
+<label>Daily cap (credits)</label><input id="daily" type="number" value="600" min="1">
+<label>Per-task hard cap (credits)</label><input id="cap" type="number" value="200" min="1">
+<h2 style="margin-top:22px">Cost source</h2>
+<div class="row"><span>TEE review, ALLOW path</span><b id="c-allow">—</b></div>
+<div class="row"><span>TEE review, BLOCK path</span><b id="c-block">—</b></div>
+<div class="row"><span>Local mirror check</span><b>0 (runs in your process)</b></div>
+<p id="src" style="font-size:13px;line-height:1.6;color:#c4d2ee"></p>
 </section>
 <section class="card"><h2>Try it — estimate a task</h2>
-<label>Task type</label><select id="type"><option value="55">TEE policy review (measured &gt;50)</option><option value="120">TEE review + evidence bundle</option><option value="30">Local deterministic check</option><option value="260">Multi-agent orchestration</option></select>
-<label>Repetitions</label><input id="reps" type="number" value="3" min="1" max="50">
-<label>Recipient allowlisted?</label><select id="allow"><option value="1">Yes</option><option value="0">No</option></select>
+<div class="row" style="border:0"><span class="pill review">SIMULATION</span><span style="font-size:13px;color:#8fa3c8">nothing here calls Terminal 3</span></div>
+<label>Task type</label><select id="type"><option value="allow">TEE policy review (ALLOW path)</option><option value="block">TEE policy review (BLOCK path)</option><option value="local">Local mirror check</option></select>
+<label>Repetitions</label><input id="reps" type="number" value="3" min="1" max="500">
+<label>Recipient allowlisted?</label><select id="allowed"><option value="1">Yes</option><option value="0">No</option></select>
 <button onclick="run()">Estimate &amp; check quota</button>
 <div id="verdict">Pick a task — the guardrail decides before anything runs.</div>
 <div class="row"><span>Estimated cost</span><b id="est">—</b></div>
-<div class="row"><span>Quota after</span><b id="after">—</b></div>
+<div class="row"><span>Quota if it ran</span><b id="after">—</b></div>
 <div class="row"><span>Payment executed</span><b>never — guardrail only</b></div>
 </section>
-<section class="card"><h2>Decision ledger</h2>
-<table><tr><th>Task</th><th>Est.</th><th>Decision</th></tr><tbody id="ledger">
-<tr><td>smoke-allow (live TEE)</td><td>&gt;50</td><td><span class="pill allow">ALLOW</span></td></tr>
-<tr><td>smoke-block recipient</td><td>&gt;50</td><td><span class="pill block">BLOCK</span></td></tr>
-<tr><td>store-policy, no grant</td><td>—</td><td><span class="pill block">403</span></td></tr>
-</tbody></table>
-<h2 style="margin-top:22px">On-chain evidence (testnet)</h2>
+<section class="card"><h2>Simulated decisions</h2>
+<table><tr><th>Task</th><th>Est.</th><th>Decision</th></tr><tbody id="ledger"><tr><td colspan="3" style="color:#8fa3c8">Run an estimate to fill this list. Rows are simulated.</td></tr></tbody></table>
+<h2 style="margin-top:22px">Recorded on testnet</h2>
 <div class="row"><span>Contract</span><b>#1384 · spendproof v0.1.0</b></div>
 <div class="row"><span>Grant</span><b>review only</b></div>
-<div class="row"><span>Smoke</span><b class="green">ALLOW · BLOCK · 403 ✓</b></div>
 <p class="mono">org did:t3n:b87705d35e4562f096f63509da13be75e024c169<br>agent did:t3n:5c8baf505024dee16e2655a53043cf9798ed24ba<br>tenant did:t3n:e7f4a24798c316015c5b58ea529d06313c39dfd4</p>
 </section></main>
-<footer>Testnet only — test credits, no real money, no fabricated users. Evidence: evidence/claude-setup-2026-12-23T02-33-58-018Z.json · Repo: github.com/bearbaba/terminal3-spendproof · Owner balance at last smoke ≈17,083 test credits.</footer>
+<footer>Testnet only: test credits, no real money, no invented users. Evidence: <a style="color:#8fa3c8" href="evidence/measured-costs.json">measured costs</a> (published after <code>scripts/measure-costs.mjs</code> has run on testnet) · <a style="color:#8fa3c8" href="https://github.com/bearbaba/terminal3-spendproof">repo</a>. Node tests: <code>npm test</code>.</footer>
 <script>
-let quota=555;
-function run(){const c=+type.value,r=+reps.value,est=c*r,ok=allow.value==="1";
-let d,cls,msg;
-if(!ok){d="BLOCK";cls="block";msg="BLOCK — recipient not allowlisted. Nothing ran, nothing spent."}
-else if(c>200){d="BLOCK";cls="block";msg="BLOCK — single task exceeds 200-credit hard cap."}
-else if(est>quota){d="BLOCK";cls="block";msg="BLOCK — estimated "+est+" credits exceeds quota "+quota+". Agent saved from dying mid-task."}
-else if(est>quota*0.5){d="REVIEW";cls="review";msg="REVIEW — "+est+" credits is over half the remaining quota. Owner approval required."}
-else{d="ALLOW";cls="allow";msg="ALLOW — estimated "+est+" credits within quota. Cleared to run.";quota-=est}
-verdict.textContent=msg;verdict.style.color=cls==="allow"?"#4ade80":cls==="block"?"#f87171":"#f5c542";
-document.getElementById('est').textContent=est+" credits";
-document.getElementById('after').textContent=quota+" credits";
-document.getElementById('quota').textContent=quota;
-bar.style.width=Math.max(0,quota/600*100)+"%";
-ledger.insertAdjacentHTML('afterbegin','<tr><td>'+type.options[type.selectedIndex].text.split('(')[0]+'×'+r+'</td><td>'+est+'</td><td><span class="pill '+cls+'">'+d+'</span></td></tr>')}
-if(location.search.includes('demo')){run();reps.value=20;run()}
-</script></body></html>
+const $=id=>document.getElementById(id);
+let cost={allow:null,block:null,local:0},measured=false;
+function setSrc(){
+  $('c-allow').textContent=cost.allow==null?'unmeasured':cost.allow+' credits';
+  $('c-block').textContent=cost.block==null?'unmeasured':cost.block+' credits';
+}
+fetch('evidence/measured-costs.json').then(r=>r.ok?r.json():Promise.reject()).then(m=>{
+  cost.allow=m.allow.max;cost.block=m.block.max;measured=true;setSrc();
+  $('badge').textContent='● MEASURED '+m.generatedAt.slice(0,10);$('badge').style.background='#12351f';$('badge').style.color='#4ade80';
+  $('src').textContent='Measured from the node credit ledger: '+m.allow.n+' ALLOW and '+m.block.n+' BLOCK calls; the worst case seen is used so the estimate errs on the safe side.';
+}).catch(()=>{
+  cost.allow=cost.block=50;setSrc();$('c-allow').textContent='≥50 (assumed)';$('c-block').textContent='≥50 (assumed)';
+  $('src').textContent='No measurement file yet. 50 credits is an assumed floor taken from the builder setup log, not a measurement. Treat every number below as an estimate.';
+});
+function run(){
+  const t=$('type').value,r=+$('reps').value,per=cost[t]??0,est=per*r,ok=$('allowed').value==='1',quota=+$('quota').value,cap=+$('cap').value,daily=+$('daily').value;
+  let d,cls,msg;
+  if(!ok){d='BLOCK';cls='block';msg='BLOCK — recipient not allowlisted. Nothing would run, nothing spent.'}
+  else if(per>cap){d='BLOCK';cls='block';msg='BLOCK — one call ('+per+') exceeds the '+cap+'-credit task cap.'}
+  else if(est>quota){d='BLOCK';cls='block';msg='BLOCK — estimated '+est+' credits exceeds quota '+quota+'. The agent would run dry mid-task.'}
+  else if(est>daily){d='BLOCK';cls='block';msg='BLOCK — estimated '+est+' credits exceeds the daily cap '+daily+'.'}
+  else if(est>quota*0.5){d='REVIEW';cls='review';msg='REVIEW — '+est+' credits is over half the remaining quota. Ask the owner first.'}
+  else{d='ALLOW';cls='allow';msg='ALLOW — estimated '+est+' credits fits the quota.'}
+  $('verdict').textContent=msg;$('verdict').style.color=cls==='allow'?'#4ade80':cls==='block'?'#f87171':'#f5c542';
+  $('est').textContent=est+' credits'+(measured?'':' (assumed)');
+  $('after').textContent=Math.max(0,quota-est)+' credits';
+  const row=document.createElement('tr');
+  row.innerHTML='<td></td><td></td><td><span class="pill '+cls+'">'+d+'</span> <small style="color:#8fa3c8">simulated</small></td>';
+  row.cells[0].textContent=$('type').options[$('type').selectedIndex].text+' ×'+r;row.cells[1].textContent=est;
+  const tb=$('ledger');if(tb.rows[0]&&tb.rows[0].cells.length===1)tb.innerHTML='';tb.insertBefore(row,tb.firstChild);
+}
+</script>
+</body></html>
